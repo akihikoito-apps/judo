@@ -1,4 +1,4 @@
-# Android 版の公開手順（2026-11-24 更新）
+# Android 版の公開手順（2026-11-24 更新・サービスアカウントまで完了）
 
 社長が読む手順書であり、次の作業に入るときの覚書でもある。
 **古い版（2026-10-29）にあった「組織アカウントなら12人テストは免除」という記述は、
@@ -241,9 +241,9 @@ RevenueCat と Play をつなぐ鍵で、**有効になるまで約36時間か�
 | 10 | RevenueCat に Google Play アプリを追加 → `goog_` の鍵をもらう | **社長**（ログインが要る） | **済**（11-23） |
 | 11 | 定期購入の商品を作る（6章の設計） | Claude | **済**（11-24・2本とも有効） |
 | 12 | `native/build-www.js` の `API_KEY_ANDROID` を本物に差し替え → **android-prep** で作り直し | Claude | **済**（6c43a52・11-23） |
-| 13 | サービスアカウントを作って RevenueCat に登録（**有効化まで約36時間**） | 社長 + Claude | ← **いまここ** |
+| 13 | サービスアカウントを作って RevenueCat に登録 | 社長（規約同意）+ Claude | **済**（11-24 13:45／**反映待ち最大36時間**） |
 | 14 | 製品版リリースを作る＋配信先の国を選ぶ | Claude | **済**（#30・178か国・11-24・未公開で保存） |
-| 15 | 実機（moto g06）で購入までひととおり確認 | 社長 | 13 待ち。テスター未指定 |
+| 15 | 実機（moto g06）で購入までひととおり確認 | 社長 | ← **いまここ**（反映待ち＋テスター未指定） |
 | 16 | 審査に送信 → 内容を最終確認して公開 | **社長** | **送信ボタンは解放ずみ** |
 
 > **順番を飛ばせないところ。**
@@ -252,6 +252,42 @@ RevenueCat と Play をつなぐ鍵で、**有効になるまで約36時間か�
 > ・審査への送信は、製品版リリースを作るまで鍵がかかったまま（14）。
 > 　公開の概要に「審査のために変更を送信するには、アプリ ダッシュボードで
 > 　必要な手順を完了してください」と出るのは、これが理由。
+
+### サービスアカウントの作り方（2026-11-24 実施・手順そのまま）
+
+**Google Cloud プロジェクトは1つも無いところから作った。費用はかからない。**
+
+1. `https://console.cloud.google.com/cloud-resource-manager?authuser=akihikoito.apps@gmail.com`
+   **初回は Google Cloud の利用規約への同意が出る。法的な同意なので社長が押す。**
+   **⚠️ 上の帯の「無料で利用開始（$300 トライアル）」は押さない。**課金アカウント（カード）の登録に進む。
+   今回の用途に課金アカウントは不要。
+2. 「プロジェクトを作成」→ 名前 **`myjudo-revenuecat`**（ID も同じになる）
+3. `https://console.cloud.google.com/apis/library/androidpublisher.googleapis.com?project=myjudo-revenuecat`
+   →「有効にする」（**Google Play Android Developer API**）
+4. `https://console.cloud.google.com/iam-admin/serviceaccounts/create?project=myjudo-revenuecat`
+   → 名前 **`revenuecat`** → **「作成して閉じる」**
+   **IAM ロールは付けない。**Play Console 側の権限だけでよい。
+   できるアドレス： `revenuecat@myjudo-revenuecat.iam.gserviceaccount.com`
+5. サービスアカウント一覧 → 右の ⋮ →「鍵を管理」→「キーを追加」→「新しい鍵を作成」→ **JSON** → 作成
+   （ブラウザのダウンロードフォルダに 2.4KB の JSON が落ちる）
+6. Play Console →「アカウントの管理」→「ユーザーと権限」→「新しいユーザーを招待」
+   メールアドレスに 4 のアドレスを入れ、**「アカウントの権限」タブ**で次の3つにチェック：
+   - **アプリ情報の閲覧、一括レポートのダウンロード（読み取り専用）**
+   - **売上データ、注文、解約アンケートの回答の閲覧**（Purchases API へのアクセスがここに含まれる）
+   - **注文と定期購入の管理**
+   →「ユーザーを招待」→「招待状を送信」
+7. RevenueCat の **事務・選手それぞれの Play Store アプリ**を開き、
+   「Service Account Credentials JSON」に同じ JSON を入れて「Save changes」。
+   再読み込みして **「File saved」**になっていれば入っている。
+8. **鍵ファイルは消す。**ダウンロードフォルダにも作業フォルダにも残さない。リポジトリには絶対に入れない。
+   必要になればいつでも新しい鍵を発行できる。
+
+> **検証は「Credentials Validation Details」で見る。**（赤い帯の「View details」）
+> ・in-app product catalog が読める
+> ・subscription catalog と base plans が読める
+> ・**購入の検証ができる**
+> **上の2つはその場で通る。3つ目だけが Play 側の権限の反映待ちで、これが「最大36時間」の正体。**
+> 待ってから「Check credentials」を押し直す。
 
 ### 2026-11-24 に分かったこと（つまずきメモ）
 
