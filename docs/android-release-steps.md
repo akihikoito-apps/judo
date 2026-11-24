@@ -253,6 +253,31 @@ RevenueCat と Play をつなぐ鍵で、**有効になるまで約36時間か�
 > 　公開の概要に「審査のために変更を送信するには、アプリ ダッシュボードで
 > 　必要な手順を完了してください」と出るのは、これが理由。
 
+### RevenueCat に Play の商品を登録する（2026-11-24 実施・忘れると購入できない）
+
+**Play Console に定期購入を作っただけでは、アプリで買えない。**
+RevenueCat 側にも商品を登録し、権限と売り場（Offering）につなぐ必要がある。
+iOS を先に作っていると「もうできている」と錯覚しやすいので注意。
+
+1. **取り込み**：Product catalog → Products → Play Store の枠の「Import」。
+   サービスアカウントの権限が通っていれば、Play から自動で見つかる。
+   RevenueCat 側の識別子は `<product_id>:<base_plan_id>`（今回は `pro_annual:annual`）。
+2. **権限に割り当て**：取り込んだ商品の「Attach」→ 権限 `pro`。
+   アプリのコードは `native/build-www.js` の `ENTITLEMENT: 'pro'` を見ている。
+   選手のプロジェクトには `MyJudo Player Pro` という使っていない権限も残っているので間違えないこと。
+   **iOS の商品が付いているほうが正解。**
+3. **Offering に入れる**：Offerings → `default` → Edit →
+   `$rc_annual` パッケージの「(Play Store)」の欄を `No product` から商品に変えて Save。
+   **`iap.js` は `offerings.current.availablePackages` から
+   識別子が `annual`／`year` に合うものを選ぶ作りなので、`$rc_annual` に入れること。**
+
+確認：Apps → そのアプリ → 認証情報のバッジが「Valid credentials」で、
+詳細を開いて3項目（購入の検証／アプリ内商品の読み取り／定期購入とベースプランの読み取り）がすべて緑。
+**権限の反映は「最大36時間」とされているが、今回は数時間で通った。**
+
+なお「Google developer notifications（Pub/Sub）」は未接続でよい。
+購入のリアルタイム通知が無いだけで、購入の検証そのものは動く。
+
 ### 実機に入れるときの落とし穴（2026-11-24 実施）
 
 - **内部テストの参加リンクは、スマホに送れないときは QR コードにする。**
