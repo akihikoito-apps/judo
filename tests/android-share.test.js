@@ -63,7 +63,9 @@ function run(src, opts) {
      'applyI18n() が言い換え→走査の順で呼ぶ');
   ok(index.indexOf(BOOT) >= 0, '起動時に applyI18n() を呼ぶ（runI18nScan() だけでは言い換えが当たらない）');
   // 言語を切り替えたあとも当たること
-  const sl = index.indexOf('function setLang(L){');
+  // v327: 引数が増えても見つけられるようにする（setLang(L,quiet) になっている）。
+  // ここで見たいのは「引数の形」ではなく「切り替え時に applyI18n() を呼ぶか」。
+  const sl = index.indexOf('function setLang(L');
   const slEnd = index.indexOf('\n}', sl);
   const slBody = sl < 0 ? '' : index.slice(sl, slEnd);
   ok(slBody.indexOf('applyI18n();') >= 0, '言語を切り替えたときも applyI18n() を呼ぶ');

@@ -3309,6 +3309,24 @@ function applyUpdate(){
   </div>
 </div>
 
+<!-- v327: 初回の言語選択。端末の言語は deviceLang() で当てているが、推定が外れた人に逃げ道が無い。
+     言語切替は設定の奥にあり、事務アプリは購読ゲートが先に出るので、読めない画面で購入の判断を
+     迫る形になっていた。説明文は置かない：まだ言語が決まっていないので、どの言語で書いても
+     読めない人が出る。各ボタンはその言語自身の表記にしてある。 -->
+<div class="ob-overlay" id="langAskModal">
+  <div class="ob-card" style="max-width:380px">
+    <div class="ob-emoji">🌐</div>
+    <h3 class="ob-h">言語 / Language</h3>
+    <p class="ob-p" style="margin-bottom:14px">Langue / Idioma</p>
+    <div class="lang-pick" id="langAskPick" style="grid-template-columns:1fr">
+      <button type="button" data-lang="ja" onclick="chooseLang('ja')">日本語</button>
+      <button type="button" data-lang="en" onclick="chooseLang('en')">English</button>
+      <button type="button" data-lang="fr" onclick="chooseLang('fr')">Français</button>
+      <button type="button" data-lang="pt" onclick="chooseLang('pt')">Português</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <div class="update-banner" id="updateBanner">
@@ -5627,7 +5645,7 @@ var qrcode = function() {
 </script>
 <script>
 const STORE_KEY='judoTeamApp_v2';
-const APP_VERSION='v326'; // アプリ表示用バージョン（sw.js の VERSION と揃える）
+const APP_VERSION='v327'; // アプリ表示用バージョン（sw.js の VERSION と揃える）
 // v166: 1ソース→2ビルドの土台。'suite'=両モード（マスター/道場配布）。build.js が
 //       この値を 'personal'（個人専用アプリ）に置換して personal.html を生成する。
 const APP_EDITION='office'; // 'suite' | 'personal' | 'office'
@@ -7246,13 +7264,13 @@ function applyPlatformWording(){
   if(sh)sh.innerHTML='<b>おすすめ：</b>共有メニューで <b>Google ドライブ</b>（またはDropboxなど）を選ぶ。端末の外に残るので、機種変更・故障・紛失でも復元できます。';
 }
 function applyI18n(){applyPlatformWording();runI18nScan();}
-function setLang(L){
+function setLang(L,quiet){
   LANG=L;DB.lang=L;DB.langChosen=true;save();   // v255: 自分で選んだ言語は端末の言語より優先
   applyI18n();   // v315: 端末ごとの言い換えを当ててから走査する（runI18nScan だけだと当たらない）
   // v312: お知らせの帯は言語ごとに組み立てが違うので、走査では追従できない。描き直す。
   try{ if(typeof renderSchedCountdown==='function')renderSchedCountdown(); }catch(e){}
   try{ if(typeof renderGwCountdown==='function')renderGwCountdown(); }catch(e){}
-  if(typeof toast==='function')toast(tr('言語を変更しました',LANG));
+  if(!quiet&&typeof toast==='function')toast(tr('言語を変更しました',LANG));   // v327: 初回の選択では出さない（まだ「変更」でない）
 }
 function setCurrency(c){
   if(!CURRENCIES[c])return;
@@ -9931,8 +9949,31 @@ function repCreateSelf(name){
 // ===== 初回オンボーディング（個人アプリ・新規ユーザー／数枚ナビ）=====
 let obStep=0, obNameVal=''; const OB_STEPS=7;
 function obIsOffice(){ return (APP_EDITION==='office')||(APP_EDITION==='suite'&&DB.mode!=='personal'); }
+// ===== v327: 初回の言語選択 =====
+// 端末の言語で始まるようにはしてあるが（deviceLang）、推定が外れた人の逃げ道が無い。
+// 海外は Android が多数派（仏 64%・葡 75〜79%）で、今回 Play に出したので増える。
+function langAskOpen(){ var m=document.getElementById('langAskModal'); return !!(m&&m.classList.contains('show')); }
+function maybeAskLang(){
+  if(APP_EDITION==='suite')return;                          // Web版（スイート）は従来どおり
+  if(typeof DB==='undefined'||!DB)return;
+  if(DB.langChosen)return;                                  // すでに自分で選んでいる
+  if(DB.onboarded)return;                                   // 既存の利用者（更新で急に出さない）
+  if(DB.students&&DB.students.length>0)return;              // 既存データがある人（事務の道場生もここ）
+  // DB.team は使わない：初期値が '柔道チーム' で、新規でも空にならない（v327 で踏んだ）
+  if(typeof lockRequired==='function'&&lockRequired())return;
+  var d=deviceLang();                                       // 端末の言語を候補として先に強調する
+  var bs=document.querySelectorAll('#langAskPick button');
+  for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].getAttribute('data-lang')===d);
+  openModal('langAskModal');
+}
+function chooseLang(L){
+  setLang(L,true);              // quiet: 初回なのでトーストは出さない
+  closeModal('langAskModal');
+  maybeStartOnboarding();       // 言語が決まってからナビを出す
+}
 function maybeStartOnboarding(){
   if(APP_EDITION==='suite')return;                          // Web版のスイートでは出さない
+  if(langAskOpen())return;                                  // v327: 言語を選んでから呼び直す
   if(DB.onboarded)return;                                   // 済みなら出さない
   if(DB.students&&DB.students.length>0){DB.onboarded=true;save();return;} // 既存データ利用者には出さない
   if(typeof lockRequired==='function'&&lockRequired())return;      // ロック中は出さない（v279: 個人モードで止めているロックは対象外）
@@ -16160,6 +16201,7 @@ function initUI(){
   else if(DB.mode==='personal')switchTab('growth');  // suiteの個人モードも同じ
   showBackupReminder();   // 期限超過なら催促バナー
   updateSchedTabBadge();  // v183: 予定タブの申込・要対応バッジ
+  maybeAskLang();         // v327: 初回だけ言語を選んでもらう（ナビより先）
   maybeStartOnboarding(); // v176: 個人アプリの新規ユーザーに初回ナビ
   // v194: ストレージの永続化を要求（OSの自動削除=evictionからlocalStorageを守る。対応外環境では無視される）
   try{ if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{}); }catch(_){}
