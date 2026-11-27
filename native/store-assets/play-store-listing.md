@@ -43,7 +43,7 @@ My柔道（事務）- 道場の運営
 **短い説明**（38 / 80）
 
 ```
-アカウントなし、ログインなし。データは端末の中だけ。道場の運営をこれ一つで。
+アカウント登録は不要。保存は端末の中だけ。道場の運営をこれ一つで。
 ```
 
 **詳しい説明**（1297 / 4000）
@@ -52,7 +52,7 @@ My柔道（事務）- 道場の運営
 My柔道（事務）は、柔道の道場・クラブ・学校の部活のための運営アプリです。名簿、出欠、月謝、予定、試合の申込、試合結果の分析まで。紙とエクセルに散らばっていたものが、ひとつにまとまります。
 
 ■ データは端末から出ません
-入力したものは、制作者のサーバーには送られません。アカウントもログインも登録もありません。よその家の子どもを預かる立場なら、「クラウドに置かない」という選び方があってよいはずです。バックアップはワンタップで1つのファイルになり、端末の中にも、自分で選んだ保存先にも置けます。
+入力したものは、制作者のサーバーには送られません。アカウントも登録もありません（予定表をLINEのカードで送るときだけ、LINEへのログインが必要です）。よその家の子どもを預かる立場なら、「クラウドに置かない」という選び方があってよいはずです。バックアップはワンタップで1つのファイルになり、端末の中にも、自分で選んだ保存先にも置けます。
 
 ■ おもな機能
 ・名簿：会員の登録、区分でのグループ分け、在籍と休会の管理
@@ -91,7 +91,7 @@ My Judo: Dojo Manager
 **短い説明**（74 / 80）
 
 ```
-No account. No login. Nothing leaves the device. Run your dojo in one app.
+No account needed. Data is stored on your device. Run your dojo in one app.
 ```
 
 **詳しい説明**（2725 / 4000）
@@ -100,7 +100,7 @@ No account. No login. Nothing leaves the device. Run your dojo in one app.
 My Judo: Dojo Manager is the admin app for judo dojos, clubs and school teams. Roster, attendance, monthly dues, schedules, tournament entries and match analysis — everything that used to be scattered across paper and spreadsheets, in one place.
 
 ■ YOUR DATA NEVER LEAVES THE DEVICE
-Nothing you enter is sent to the developer’s servers. No account, no login, no sign-up. When you look after other people’s children, “not in the cloud” is a choice you are allowed to make. One tap writes a backup file you can keep on your device or in a storage location you choose.
+Nothing you enter is sent to the developer’s servers. No account, no sign-up — signing in to LINE is needed only if you send a schedule as a LINE card. When you look after other people’s children, “not in the cloud” is a choice you are allowed to make. One tap writes a backup file you can keep on your device or in a storage location you choose.
 
 ■ MAIN FEATURES
 • Members: roster, grouping by category, active and on-leave status
@@ -139,7 +139,7 @@ My Judo : Gestion Dojo
 **短い説明**（77 / 80）
 
 ```
-Sans compte ni connexion. Votre dojo dans une app. Tout reste sur l’appareil.
+Sans compte. Données stockées sur l’appareil. Votre dojo dans une seule app.
 ```
 
 **詳しい説明**（3021 / 4000）
@@ -148,7 +148,7 @@ Sans compte ni connexion. Votre dojo dans une app. Tout reste sur l’appareil.
 My Judo : Gestion Dojo est l’application de gestion des dojos, des clubs et des sections scolaires de judo. Effectif, présences, cotisations, planning, inscriptions aux compétitions et analyse des combats : tout ce qui était dispersé entre le papier et les tableurs, réuni au même endroit.
 
 ■ VOS DONNÉES NE QUITTENT JAMAIS L’APPAREIL
-Rien de ce que vous saisissez n’est envoyé aux serveurs du développeur. Pas de compte, pas de connexion, pas d’inscription. Quand on vous confie les enfants des autres, « pas dans le cloud » est un choix que vous avez le droit de faire. Une seule touche exporte une sauvegarde que vous conservez sur votre appareil ou à l’emplacement de votre choix.
+Rien de ce que vous saisissez n’est envoyé aux serveurs du développeur. Pas de compte, pas d’inscription — une connexion LINE n’est requise que pour envoyer un planning sous forme de carte LINE. Quand on vous confie les enfants des autres, « pas dans le cloud » est un choix que vous avez le droit de faire. Une seule touche exporte une sauvegarde que vous conservez sur votre appareil ou à l’emplacement de votre choix.
 
 ■ FONCTIONS PRINCIPALES
 • Membres : effectif, classement par catégorie, statut actif ou en pause
@@ -187,7 +187,7 @@ My Judo: Gestão de Dojo
 **短い説明**（76 / 80）
 
 ```
-Sem conta. Sem login. Nada sai do aparelho. Todo o dojo em um aplicativo só.
+Sem conta. Seus dados ficam no aparelho. Todo o dojo em um aplicativo só.
 ```
 
 **詳しい説明**（2832 / 4000）
@@ -196,7 +196,7 @@ Sem conta. Sem login. Nada sai do aparelho. Todo o dojo em um aplicativo só.
 My Judo: Gestão de Dojo é o aplicativo administrativo para dojos, clubes e equipes escolares de judô. Lista de alunos, presença, mensalidades, agenda, inscrições em campeonatos e análise de lutas: tudo o que vivia espalhado entre papel e planilhas, reunido em um lugar só.
 
 ■ SEUS DADOS NUNCA SAEM DO APARELHO
-Nada do que você digita é enviado para os servidores do desenvolvedor. Sem conta, sem login, sem cadastro. Quando são os filhos dos outros que estão sob a sua responsabilidade, “fora da nuvem” é uma escolha que você pode fazer. Um toque gera um arquivo de backup para você guardar no seu aparelho ou em um local de armazenamento escolhido por você.
+Nada do que você digita é enviado para os servidores do desenvolvedor. Sem conta, sem cadastro — o login do LINE só é necessário para enviar a agenda como cartão do LINE. Quando são os filhos dos outros que estão sob a sua responsabilidade, “fora da nuvem” é uma escolha que você pode fazer. Um toque gera um arquivo de backup para você guardar no seu aparelho ou em um local de armazenamento escolhido por você.
 
 ■ PRINCIPAIS RECURSOS
 • Alunos: lista, organização por categoria, situação ativo ou afastado
