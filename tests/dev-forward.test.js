@@ -46,6 +46,9 @@ const ROOT = path.join(__dirname, '..');
 
 const SENDER_PARAM = "+ '&t=' + encodeURIComponent(cur.sender)";
 const NOINDEX = '<meta name="robots" content="noindex,nofollow">';
+const ANCHOR = '<a class="btn go off" id="goLiff" role="button">';
+const NOREADY = '  if(!ready) return;';
+const PREBUILD = 'timer = setTimeout(build, 250);';
 
 /* 事務アプリの schedShareText が作るのと同じ形。道場名も合言葉も作り物を使う。 */
 const SAMPLE = [
@@ -100,6 +103,21 @@ async function run(src, opts) {
   if (opts.mutate === 'noindex') {
     if (dev.indexOf(NOINDEX) < 0) throw new Error('mutate=noindex の置き換え先が見つかりません');
     dev = dev.replace(NOINDEX, '');
+  }
+  if (opts.mutate === 'anchor') {
+    if (dev.indexOf(ANCHOR) < 0) throw new Error('mutate=anchor の置き換え先が見つかりません');
+    // <a href> をやめて <button> に戻す（＝iOS でユニバーサルリンクが効かなくなる）
+    dev = dev.replace(ANCHOR, '<button class="btn go off" id="goLiff">');
+  }
+  if (opts.mutate === 'jsnav') {
+    if (dev.split(NOREADY).length !== 2) throw new Error('mutate=jsnav の置き換え先が見つかりません');
+    // JS でページを移動させる（＝LINE 公式が「効かない」と言っている書き方）
+    dev = dev.replace(NOREADY, NOREADY + '\n  location.href = ready.liff;');
+  }
+  if (opts.mutate === 'prebuild') {
+    if (dev.indexOf(PREBUILD) < 0) throw new Error('mutate=prebuild の置き換え先が見つかりません');
+    // 先に作っておくのをやめる（＝押した時点で用意が無く、指の資格も切れる）
+    dev = dev.replace(PREBUILD, '');
   }
 
   /* (1) 事務アプリと同じ設定か ------------------------------------------- */
@@ -198,6 +216,29 @@ async function run(src, opts) {
   ok(parseApi.cut(dayPatch).indexOf('月｜2026-12-13') >= 0,
      '包む中身のほうは差分の形のまま（受け取る側の差分取り込みを壊さない）');
 
+  /* (8) LINE の開き方 ------------------------------------------------------
+     実機でつまずいた（2026-11-28）。<button> + window.open だと、iOS では
+     ユニバーサルリンクが効かず LINE が開かない。LINE 公式も
+     「JavaScript による自動リダイレクトではなく、ユーザーのタップで開始する」
+     と明記している。share-liff.html が同じ理由で同じ形にしてある。
+     さらに、包むのに時間がかかるため、押してから作っていると
+     「指で押した直後」の資格が切れてページ移動もコピーも拒まれる。 */
+  ok(dev.indexOf(ANCHOR) >= 0,
+     'LINEを開くのは本物の <a href>（<button> + JS ではない）');
+  ok(!/window\.open\(/.test(dev),
+     'window.open を使っていない（iOS で塞がれる）');
+  ok(!/location\.href\s*=/.test(dev),
+     'JS でページを移動させていない（ユニバーサルリンクが効かなくなる）');
+  ok(dev.indexOf("a.setAttribute('href'") >= 0,
+     '用意ができたら href を入れて押せるようにしている');
+  ok(dev.indexOf(PREBUILD) >= 0 && dev.indexOf('function build()') >= 0,
+     '押す前にリンクを作っておく（押してから包むと資格が切れる）');
+  ok(/var CLIP_TAG = '([^']+)';/.test(dev)
+     && dev.match(/var CLIP_TAG = '([^']+)';/)[1] === liffPage.match(/var CLIP_TAG = '([^']+)';/)[1],
+     '# が落ちたとき用の置き場所の目印が share-liff.html と同じ');
+  ok(dev.indexOf("'line://app/' + LIFF_SHARE_ID + '#' + q") >= 0,
+     'ユニバーサルリンクが効かない端末向けの逃げ道（line://app/）がある');
+
   /* (6) 検索に載せない ---------------------------------------------------- */
   ok(dev.indexOf(NOINDEX) >= 0, '検索に載せない印が付いている（公開サイトに置くため）');
 
@@ -215,7 +256,7 @@ async function run(src, opts) {
   return fail === 0;
 }
 
-module.exports = { run, mutations: ['liffid', 'iter', 'sender', 'noindex'] };
+module.exports = { run, mutations: ['liffid', 'iter', 'sender', 'noindex', 'anchor', 'jsnav', 'prebuild'] };
 
 if (require.main === module) {
   const m = (process.argv.find((a) => a.startsWith('--mutate=')) || '').split('=')[1];
