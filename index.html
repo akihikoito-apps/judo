@@ -80,6 +80,11 @@
   .ss-ways>.btn>b{font-size:calc(17px*var(--fs,1));font-weight:800;line-height:1.2;}
   .ss-ways>.btn>small{font-size:calc(11.5px*var(--fs,1));font-weight:600;line-height:1.25;opacity:.85;}
   @media (max-width:330px){ .ss-ways{grid-template-columns:1fr;} }
+  /* v327: Web版で 💬LINE を押したときに出る「LINEを開く」。本物の <a> なので、
+     リンクの下線を消して、ボタンと同じ見た目にそろえる（中身は b と small の2段） */
+  #ssCardOpen a.btn{flex-direction:column;gap:3px;text-decoration:none;padding:10px 14px;min-height:60px;text-align:center;}
+  #ssCardOpen a.btn>b{font-size:calc(16px*var(--fs,1));font-weight:800;line-height:1.2;}
+  #ssCardOpen a.btn>small{font-size:calc(11.5px*var(--fs,1));font-weight:600;line-height:1.25;opacity:.85;}
   .btn.del-full{width:100%;margin-top:14px;background:#fff;color:var(--red);border:2px solid var(--red);font-weight:700;}
   .toggle-line{display:flex;align-items:center;gap:10px;font-size:calc(16px*var(--fs,1));font-weight:600;color:var(--navy);cursor:pointer;}
   .toggle-line input{width:22px;height:22px;flex-shrink:0;}
@@ -2456,6 +2461,10 @@ function applyUpdate(){
       <button class="btn gold" id="ssQrBtn" onclick="ssShowQr()"><b id="ssQrLbl">📷 QRコード</b><small>その場で読み取ります</small></button>
     </div>
     <div id="ssQrBox" style="margin-top:10px;text-align:center"></div>
+    <!-- v327: Web版（ブラウザ）で 💬LINE を押したときに出る、LINEを開くための本物のリンク。
+         アプリ版はここを使わない（Capacitor が line:// を OS に渡してくれるため）。
+         なぜボタンではなくリンクなのかは ssSendCard のコメントに書いてある。 -->
+    <div id="ssCardOpen" style="display:none;margin-top:10px"></div>
     <div class="row" style="margin-top:12px"><button class="btn ghost full" onclick="closeModal('schedShareModal')">とじる</button></div>
   </div>
 </div>
@@ -13695,7 +13704,8 @@ async function shareOpen(blob,pass){
 }
 function shareKeyText(){ return (DB.shareKey||'').trim(); }
 function ssSetKey(v){ DB.shareKey=(v||'').trim().slice(0,40);
-  clearTimeout(_ssKeyTimer); _ssKeyTimer=setTimeout(()=>save(),400); renderShareKeyHint(); }
+  clearTimeout(_ssKeyTimer); _ssKeyTimer=setTimeout(()=>save(),400); renderShareKeyHint();
+  ssCardClear(); }   // v327: 合言葉が変われば包み直しなので、作ってあるリンクは捨てる
 let _ssKeyTimer=null;
 /* v300: 合言葉の欄は「予定を共有」と「設定 › セキュリティ」の2か所にある。
    どちらも同じ DB.shareKey を見るので、片方で直せばもう片方にも映る。
@@ -13838,9 +13848,36 @@ async function ssSendCard(){
     ssCardWatch(web);
     return;
   }
-  let w=null;
-  try{ w=window.open(web,'_blank'); }catch(e){}
-  if(!w){ toast(T('LINEを開けませんでした。「リンクで送る」をお使いください。')); }
+  /* v327: Web版（ブラウザ）。v319〜v327 は window.open(web) で別タブを開いていたが、
+     実機（iPhone）で2つの理由から開けなかった。dev-fwd.html で同じことを踏んで直した形をここへ移す。
+
+     (1) ここへ来るまでに schedShareUrl() を await している（合言葉で包むのに PBKDF2 を20万回）。
+         その時点で「指で押した直後」の資格が切れ、iOS は window.open もクリップボードも拒む。
+     (2) https://liff.line.me/ はユニバーサルリンク頼み。既定のブラウザが Edge などだと
+         LINE に渡らず、ブラウザの中で LIFF ページが開いて止まる。
+         LINE 公式（2026-05-07「『LINEで開く』が期待どおりに動かないとき」）も
+         「JavaScript による自動リダイレクトではなく、ユーザーのタップで開始する」としている。
+
+     だから JS では飛ばさず、本物の <a href> を出して押してもらう。1タップ増えるが、確実に開く。
+     line://app/ は # 以降を落とすので、押した時点で同じ中身をクリップボードへ写し、
+     share-liff.html の「送る相手を選ぶ」で読み出してもらう（アプリ版と同じ逃がし方）。 */
+  const box=document.getElementById('ssCardOpen');
+  if(!box){ toast(T('LINEを開けませんでした。「リンクで送る」をお使いください。')); return; }
+  const appUrl='line://app/'+LIFF_SHARE_ID+'#'+q;   // v327: アプリ版の app と名前を分ける（テストの見分けのため）
+  box.style.display='';
+  box.innerHTML=
+      '<a class="btn gold full" id="ssCardApp" href="'+esc(appUrl)+'">'
+    + '<b>📲 '+T('LINEを開いてカードを送る')+'</b>'
+    + '<small>'+T('LINEで「送る相手を選ぶ」→ 出てきた「ペースト」を押してください')+'</small></a>'
+    + '<p class="list-mini" style="margin:8px 2px 0">'
+    + T('開かないときは、上を長押しして「LINEで開く」を選んでください。')+'</p>'
+    + '<a class="btn ghost full" id="ssCardWeb" href="'+esc(web)+'" style="margin-top:8px">'
+    + '<b>▶ '+T('それでも開かないとき')+'</b>'
+    + '<small>'+T('別の形（https のリンク）で開きます')+'</small></a>';
+  /* 押したその場で写す。包むのはもう済んでいるので、ここに await は入らない。
+     preventDefault はしない（移動は <a> に任せる）。 */
+  const stash=()=>{ try{ ssClipWrite('myjudo-sched:v1:'+q); }catch(e){} };
+  ['ssCardApp','ssCardWeb'].forEach(id=>{ const a=document.getElementById(id); if(a)a.addEventListener('click',stash); });
 }
 /* LINE に移れたかどうかを、画面が隠れたかで見る。
    移れていればここは何もしない。移れていないときだけ、別の開き方を出す。
@@ -13894,7 +13931,16 @@ function openSchedShare(){ ssMonth=schedCalMonth||thisMonthStr(); const el=docum
   const ek=document.getElementById('ssKey'); if(ek)ek.value=shareKeyText(); renderShareKeyHint(); renderSchedShare(); openModal('schedShareModal'); }
 function ssMove(d){ let[y,m]=ssMonth.split('-').map(Number); m+=d; if(m<1){m=12;y--;} if(m>12){m=1;y++;} ssMonth=`${y}-${String(m).padStart(2,'0')}`; renderSchedShare(); }
 function ssSetNote(v){ DB.shareNote=!!v; save(); renderSchedShare(); }   // v224: メモ送信の切替（記憶される）
+/* v327: Web版で出した「LINEを開く」リンクを片付ける。
+   月・ひとこと・合言葉のどれかが変わると、作ってあるリンクは中身の古いものになる。
+   古いまま押せる状態にしておくと、直したはずの予定が相手に届く事故になるので、
+   画面を描き直すたびに消して、押し直してもらう。 */
+function ssCardClear(){
+  const b=document.getElementById('ssCardOpen');
+  if(b){ b.innerHTML=''; b.style.display='none'; }
+}
 function renderSchedShare(keepInput){
+  ssCardClear();
   const [y,m]=ssMonth.split('-');
   document.getElementById('ssMonthLbl').textContent=`${y}${T('年')} ${Number(m)}${T('月')}`;
   const r=schedShareText(ssMonth);

@@ -54,8 +54,13 @@ const HASH_PASS = "const web='https://liff.line.me/'+LIFF_SHARE_ID+'#'+q;";
 const SCHEME_PASS = "const app='line://app/'+LIFF_SHARE_ID+'#'+q;";
 const ORIGIN_CHECK = "if(!/^https:\\/\\/akihikoito-apps\\.github\\.io\\/judo\\//.test(D.url)){";
 const GATE = 'const showCard=liffShareReady();';
-const CLIP_CALL = "ssClipWrite('myjudo-sched:v1:'+q)";
+/* v327: Web版にも同じ呼び出しが出来たので、アプリ版の行だけを指すように前後を含める。
+   短い断片のままだと replace が Web版のほうを素通りし、わざと壊しても通ってしまう。 */
+const CLIP_CALL = "if(!await ssClipWrite('myjudo-sched:v1:'+q)){";
 const CLIP_NATIVE = 'if(p&&p.write){ await p.write({string:text}); return true; }';
+/* v327: Web版（ブラウザ）の開き方。本物の <a href> と、押したその場でのクリップボード写し。 */
+const WEB_ANCHOR = '<a class="btn gold full" id="ssCardApp" href="\'+esc(appUrl)+\'">';
+const WEB_STASH = "const stash=()=>{ try{ ssClipWrite('myjudo-sched:v1:'+q); }catch(e){} };";
 
 function run(src, opts) {
   opts = opts || {};
@@ -87,12 +92,22 @@ function run(src, opts) {
   if (opts.mutate === 'clip') {
     if (index.indexOf(CLIP_CALL) < 0) throw new Error('mutate=clip の置き換え先が見つかりません');
     // クリップボードをやめる（＝URLに載せるしか道がなくなる）
-    index = index.replace(CLIP_CALL, 'Promise.resolve(true)');
+    index = index.replace(CLIP_CALL, 'if(!await Promise.resolve(true)){');
   }
   if (opts.mutate === 'clipnative') {
     if (index.indexOf(CLIP_NATIVE) < 0) throw new Error('mutate=clipnative の置き換え先が見つかりません');
     // v321 と同じ、Web の API だけに戻す（＝await のあとで iOS に拒まれ、黙って空になる）
     index = index.replace(CLIP_NATIVE, '');
+  }
+  if (opts.mutate === 'webopen') {
+    if (index.indexOf(WEB_ANCHOR) < 0) throw new Error('mutate=webopen の置き換え先が見つかりません');
+    // v327 までの形に戻す（＝await のあとの window.open で、iOS に塞がれる）
+    index = index.replace(WEB_ANCHOR, "w=window.open(web,'_blank');");
+  }
+  if (opts.mutate === 'webclip') {
+    if (index.indexOf(WEB_STASH) < 0) throw new Error('mutate=webclip の置き換え先が見つかりません');
+    // Web版でクリップボードに写すのをやめる（＝# が落ちると「予定が見つかりませんでした」で止まる）
+    index = index.replace(WEB_STASH, '');
   }
   if (opts.mutate === 'scheme') {
     if (index.indexOf(SCHEME_PASS) < 0) throw new Error('mutate=scheme の置き換え先が見つかりません');
@@ -143,7 +158,25 @@ function run(src, opts) {
      'スキームで出したあと、開けたかどうかを見張る');
   ok(index.indexOf("if(document.visibilityState!=='visible')return;") >= 0,
      'LINE に移れたときは余計な案内を出さない');
-  ok(index.indexOf("w=window.open(web,'_blank');") >= 0, 'Web版は別タブで開く');
+  /* (7-2) Web版（ブラウザ）も、JS では飛ばさず本物の <a href> を出す ---------
+     v319〜v327 は window.open(web,'_blank') で別タブを開いていたが、実機で開けなかった。
+     理由は2つ。(a) ここへ来るまでに schedShareUrl() を await しており（PBKDF2 20万回）、
+     その時点で「指で押した直後」の資格が切れて iOS が window.open を拒む。
+     (b) https の LIFF URL はユニバーサルリンク頼みで、既定ブラウザが Edge などだと
+     LINE に渡らない。LINE 公式も「JS の自動リダイレクトではなくユーザーのタップで開始する」
+     としている。dev-fwd.html で同じことを踏んで直した形をここへ移した（v327）。
+     line:// は # を落とすので、押したその場でクリップボードへ写すのも必須。 */
+  ok(index.indexOf("w=window.open(web,'_blank');") < 0,
+     'Web版は window.open で飛ばさない（iOS で塞がれる）');
+  ok(index.indexOf(WEB_ANCHOR) >= 0,
+     'Web版は本物の <a href> で LINE を開く');
+  ok(index.indexOf("href=\"'+esc(web)+'\"") >= 0,
+     'Web版は https の LIFF リンクも逃げ道として出す');
+  ok(index.indexOf(WEB_STASH) >= 0,
+     'Web版も、押したその場で予定をクリップボードへ写す（# が落ちても拾える）');
+  ok(index.indexOf('function ssCardClear()') >= 0
+     && index.indexOf('  ssCardClear();\n  const [y,m]=ssMonth.split') >= 0,
+     '月・ひとこと・合言葉が変わったら、作ってあるリンクを捨てる（古い予定を配らない）');
 
   /* (8) 予定の中身を URL に載せずに渡す ------------------------------------
      line:// は # を落とすので、クエリに移したくなる。だがクエリに移すと
@@ -250,7 +283,7 @@ function run(src, opts) {
   return fail === 0;
 }
 
-module.exports = { run, mutations: ['guard', 'alttext', 'query', 'origin', 'gate', 'scheme', 'clip', 'clipnative'] };
+module.exports = { run, mutations: ['guard', 'alttext', 'query', 'origin', 'gate', 'scheme', 'clip', 'clipnative', 'webopen', 'webclip'] };
 
 if (require.main === module) {
   const m = (process.argv.find((a) => a.startsWith('--mutate=')) || '').split('=')[1];

@@ -260,7 +260,10 @@ async function run(src, opts) {
   ok(dev.indexOf(NOINDEX) >= 0, '検索に載せない印が付いている（公開サイトに置くため）');
 
   /* (7) 製品のアプリに混ざらない ------------------------------------------ */
-  ok(index.indexOf('dev-fwd') < 0, '事務アプリから参照されていない');
+  /* 見張りたいのは「アプリがこのページを読み込む／リンクする」こと。
+     コメントで名前に触れるのは差し支えないので、文字列リテラルの中だけを見る
+     （href= / src= / fetch( などは、どれも引用符の中に入る）。 */
+  ok(!/['"][^'"\n]*dev-fwd/.test(index), '事務アプリから参照（読み込み・リンク）されていない');
   const build = fs.readFileSync(path.join(ROOT, 'build.js'), 'utf8');
   ok(build.indexOf('dev-fwd') < 0, 'ビルドの対象に入っていない');
   for (const app of ['office', 'player']) {
