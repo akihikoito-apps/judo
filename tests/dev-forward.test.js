@@ -46,9 +46,15 @@ const ROOT = path.join(__dirname, '..');
 
 const SENDER_PARAM = "+ '&t=' + encodeURIComponent(cur.sender)";
 const NOINDEX = '<meta name="robots" content="noindex,nofollow">';
-const ANCHOR = '<a class="btn go off" id="goLiff" role="button">';
+/* LINEを開く2つのボタン。どちらが主かは入れ替わることがあるので（2026-11-28 に
+   line:// を主にした）、id と class の組み合わせではなく「本物の <a> が2つある」
+   ことだけを見る。 */
+const ANCHOR_RE = /<a class="btn [a-z ]*off" id="go(?:Liff|Scheme)" role="button">/g;
+const ANCHOR_ONE = '<a class="btn go off" id="goScheme" role="button">';
 const NOREADY = '  if(!ready) return;';
 const PREBUILD = 'timer = setTimeout(build, 250);';
+const STASH = ["goScheme.addEventListener('click', stash);",
+               "goLiff.addEventListener('click', stash);"];
 
 /* 事務アプリの schedShareText が作るのと同じ形。道場名も合言葉も作り物を使う。 */
 const SAMPLE = [
@@ -105,9 +111,15 @@ async function run(src, opts) {
     dev = dev.replace(NOINDEX, '');
   }
   if (opts.mutate === 'anchor') {
-    if (dev.indexOf(ANCHOR) < 0) throw new Error('mutate=anchor の置き換え先が見つかりません');
+    if (dev.indexOf(ANCHOR_ONE) < 0) throw new Error('mutate=anchor の置き換え先が見つかりません');
     // <a href> をやめて <button> に戻す（＝iOS でユニバーサルリンクが効かなくなる）
-    dev = dev.replace(ANCHOR, '<button class="btn go off" id="goLiff">');
+    dev = dev.replace(ANCHOR_ONE, '<button class="btn go off" id="goScheme">');
+  }
+  if (opts.mutate === 'stash') {
+    if (dev.indexOf(STASH[1]) < 0) throw new Error('mutate=stash の置き換え先が見つかりません');
+    // 片方のボタンだけクリップボードに写すのをやめる
+    // （2026-11-28 に実機で踏んだ。https 側で開くと「予定が見つかりませんでした」で止まる）
+    dev = dev.replace(STASH[1], '');
   }
   if (opts.mutate === 'jsnav') {
     if (dev.split(NOREADY).length !== 2) throw new Error('mutate=jsnav の置き換え先が見つかりません');
@@ -223,8 +235,13 @@ async function run(src, opts) {
      と明記している。share-liff.html が同じ理由で同じ形にしてある。
      さらに、包むのに時間がかかるため、押してから作っていると
      「指で押した直後」の資格が切れてページ移動もコピーも拒まれる。 */
-  ok(dev.indexOf(ANCHOR) >= 0,
-     'LINEを開くのは本物の <a href>（<button> + JS ではない）');
+  ok((dev.match(ANCHOR_RE) || []).length === 2,
+     'LINEを開く2つのボタンが、どちらも本物の <a href>（<button> + JS ではない）');
+  /* 2026-11-28 に実機で踏んだ。line:// も https も、LINE へ渡るときに # が残る
+     保証が無い。片方だけクリップボードに写していると、そちらで開いたときに
+     share-liff.html が「予定が見つかりませんでした」で止まり、相手を選べない。 */
+  ok(STASH.every((l) => dev.indexOf(l) >= 0),
+     '2つのボタンとも、押した時点で予定をクリップボードへ写す');
   ok(!/window\.open\(/.test(dev),
      'window.open を使っていない（iOS で塞がれる）');
   ok(!/location\.href\s*=/.test(dev),
@@ -256,7 +273,7 @@ async function run(src, opts) {
   return fail === 0;
 }
 
-module.exports = { run, mutations: ['liffid', 'iter', 'sender', 'noindex', 'anchor', 'jsnav', 'prebuild'] };
+module.exports = { run, mutations: ['liffid', 'iter', 'sender', 'noindex', 'anchor', 'jsnav', 'prebuild', 'stash'] };
 
 if (require.main === module) {
   const m = (process.argv.find((a) => a.startsWith('--mutate=')) || '').split('=')[1];
