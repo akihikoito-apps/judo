@@ -105,7 +105,7 @@ function run(src, opts) {
      増やしてよい数には意味が無い。見たいのは「どこから触っているか」なので、
      LIFF_SHARE_ID を書いている関数の名前を調べて、予定表を送る道のものだけかを見る。
      選手用アプリにこの道が無いことが、プライバシーポリシーの前提になっている。 */
-  const LIFF_OK = ['(宣言)', 'liffShareReady', 'ssSendCard', 'ssCardPrep', 'ssCardAlt'];
+  const LIFF_OK = ['(宣言)', 'liffShareReady', 'ssSendCard', 'ssCardPrep', 'ssCardHrefs'];
   const liffUsers = [];
   for (let i = index.indexOf('LIFF_SHARE_ID'); i >= 0; i = index.indexOf('LIFF_SHARE_ID', i + 1)) {
     if (index.slice(Math.max(0, i - 20), i).indexOf('const ') >= 0) { liffUsers.push('(宣言)'); continue; }

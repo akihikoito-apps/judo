@@ -62,9 +62,11 @@ const CLIP_NATIVE = 'if(p&&p.write){ await p.write({string:text}); return true; 
 const LINE_LABEL = '<b>💬 LINE</b><small>カードで届きます</small>';
 const WEB_ANCHOR = '<a class="btn gold" id="ssCardLink" style="display:none">' + LINE_LABEL + '</a>';
 const WEB_BUTTON = '<button class="btn gold" id="ssCardBtn" style="display:none" onclick="ssSendCard()">' + LINE_LABEL + '</button>';
-const WEB_HREF = "link.setAttribute('href','line://app/'+LIFF_SHARE_ID+'#'+q);";
-const WEB_STASH = "link.onclick=()=>{ try{ ssClipWrite('myjudo-sched:v1:'+q); }catch(e){} ssCardAlt(r,q); };";
-const WEB_ALT = `+ '<a class="btn ghost full" id="ssCardWeb" href="'+esc('https://liff.line.me/'+LIFF_SHARE_ID+'#'+q)+'">'`;
+const WEB_HREF = "link.setAttribute('href',u.go);";
+const WEB_PICK = "return ssCardIsMobile()?{go:appUrl,alt:webUrl}:{go:webUrl,alt:appUrl};";
+const WEB_STASH = "link.onclick=()=>{ try{ ssClipWrite('myjudo-sched:v1:'+q); }catch(e){} ssCardAltLater(u.alt,q); };";
+const WEB_ALT = `+ '<a class="btn ghost full" id="ssCardWeb" href="'+esc(altUrl)+'">'`;
+const WEB_LATER = "if(document.visibilityState!=='visible')return;   // LINE に移れた。何も出さない";
 const WEB_PREP_CALL = '  ssCardPrep();\n}';
 
 function run(src, opts) {
@@ -108,6 +110,16 @@ function run(src, opts) {
     if (index.indexOf(WEB_HREF) < 0) throw new Error('mutate=webopen の置き換え先が見つかりません');
     // v327 以前の形に戻す（＝await のあとの window.open で、iOS に塞がれる）
     index = index.replace(WEB_HREF, "w=window.open(web,'_blank');");
+  }
+  if (opts.mutate === 'webscheme') {
+    if (index.indexOf(WEB_PICK) < 0) throw new Error('mutate=webscheme の置き換え先が見つかりません');
+    // 端末で変えるのをやめて line:// 一本にする（＝パソコンで押しても何も起きない）
+    index = index.replace(WEB_PICK, 'return {go:appUrl,alt:webUrl};');
+  }
+  if (opts.mutate === 'weblater') {
+    if (index.indexOf(WEB_LATER) < 0) throw new Error('mutate=weblater の置き換え先が見つかりません');
+    // 待たずに逃げ道を出す（＝押した瞬間に5つ目のボタンが生える。社長の指摘した形）
+    index = index.replace(WEB_LATER, '');
   }
   if (opts.mutate === 'webclip') {
     if (index.indexOf(WEB_STASH) < 0) throw new Error('mutate=webclip の置き換え先が見つかりません');
@@ -187,11 +199,20 @@ function run(src, opts) {
   ok(index.indexOf(WEB_ANCHOR) >= 0,
      'Web版の 💬 LINE は本物の <a>（JS の遷移では iOS が LINE を開かない）');
   ok(index.indexOf(WEB_HREF) >= 0,
-     'その <a> には line://app/ を入れる（ユニバーサルリンク頼みにしない）');
+     'その <a> に、端末に合う開き方を入れる');
+  /* スマホは line://（ユニバーサルリンクの判定に左右されない）。
+     パソコンには line:// を受け取るものが無く、押しても何も起きないので https にする。
+     実機で「LINE がどうしても立ち上がらない」を踏んだ（2026-11-30）。 */
+  ok(index.indexOf('function ssCardIsMobile()') >= 0 && index.indexOf(WEB_PICK) >= 0,
+     'スマホは line:// ／パソコンは https と、端末で開き方を変える');
   ok(index.indexOf(WEB_STASH) >= 0,
      '押したその場で予定をクリップボードへ写す（# が落ちても share-liff が拾える）');
   ok(index.indexOf(WEB_ALT) >= 0,
-     '逃げ道として https の LIFF リンクも出す');
+     '逃げ道には、採らなかったほうの開き方を入れる');
+  /* 逃げ道を押した瞬間に出すと、5つ目のボタンが生えてきたように見える（社長の指摘）。
+     LINE に移れていれば画面は隠れるので、待ってまだ見えているときだけ出す。 */
+  ok(index.indexOf('function ssCardAltLater(') >= 0 && index.indexOf(WEB_LATER) >= 0,
+     '逃げ道は、LINEに移れなかったときだけ出す（押した瞬間には出さない）');
   /* 1タップで済ませるための2点。押してから包むと PBKDF2 20万回のあいだに
      「指で押した直後」の資格が切れ、ページ移動もコピーも拒まれる。 */
   ok(index.indexOf('function ssCardPrep()') >= 0 && index.indexOf(WEB_PREP_CALL) >= 0,
@@ -312,7 +333,7 @@ function run(src, opts) {
   return fail === 0;
 }
 
-module.exports = { run, mutations: ['guard', 'alttext', 'query', 'origin', 'gate', 'scheme', 'clip', 'clipnative', 'webopen', 'webclip', 'webprep', 'webtwo'] };
+module.exports = { run, mutations: ['guard', 'alttext', 'query', 'origin', 'gate', 'scheme', 'clip', 'clipnative', 'webopen', 'webclip', 'webprep', 'webtwo', 'webscheme', 'weblater'] };
 
 if (require.main === module) {
   const m = (process.argv.find((a) => a.startsWith('--mutate=')) || '').split('=')[1];

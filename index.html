@@ -13900,26 +13900,61 @@ function ssCardPrep(){
     /* 合言葉の確認が残っているあいだはリンクにしない。
        リンクにしてしまうと、警告を見せないまま名前入りの平文を配れてしまう。 */
     if((shareKeyText()&&!r.sealed)||(!shareKeyText()&&!DB.ssPlainAck))return;
-    const q=ssCardQuery(r);
-    link.setAttribute('href','line://app/'+LIFF_SHARE_ID+'#'+q);
+    const q=ssCardQuery(r), u=ssCardHrefs(q);
+    link.setAttribute('href',u.go);
     /* 押したその場で写す。包むのは済んでいるので、ここに await は入らない。
        preventDefault はしない（移動は <a> に任せる）。 */
-    link.onclick=()=>{ try{ ssClipWrite('myjudo-sched:v1:'+q); }catch(e){} ssCardAlt(r,q); };
+    link.onclick=()=>{ try{ ssClipWrite('myjudo-sched:v1:'+q); }catch(e){} ssCardAltLater(u.alt,q); };
     btn.style.display='none'; link.style.display='';
   },200);
 }
-/* 一度 LINE を開こうとしたあとだけ、逃げ道を出す。
-   最初から並べると「同じ意味のものが2つ」に見えるので、戻ってきた人にだけ見せる。 */
-function ssCardAlt(r,q){
+/* v327: どちらの形で LINE を呼ぶか。端末で変える。
+
+   スマホ・タブレット … line://app/{liffId}。iOS のユニバーサルリンクの判定に
+     左右されないので確実に開く。# 以降は落ちるが、押した時点でクリップボードへ
+     写してあるので share-liff.html が拾える。
+   パソコン … line:// を受け取るものが無く、押しても何も起きない（実機で確認）。
+     https の LIFF にすれば、ブラウザの中で LINE が開く。
+
+   逃げ道（alt）には、採らなかったほうを入れる。どちらが効くかは端末次第なので、
+   両方の道をいつでも残しておく。 */
+function ssCardIsMobile(){
+  const ua=navigator.userAgent||'';
+  if(/iPhone|iPad|iPod|Android/i.test(ua))return true;
+  return /Macintosh/.test(ua)&&(navigator.maxTouchPoints||0)>1;   // iPad が「パソコンのふり」をしている場合
+}
+function ssCardHrefs(q){
+  /* アプリ版の app / web と名前を分ける。同じ文字列を2か所に書くと、
+     テストの「わざと壊す」が片方だけ置き換えて効かなくなる（2度やった）。 */
+  const appUrl='line://app/'+LIFF_SHARE_ID+'#'+q;
+  const webUrl='https://liff.line.me/'+LIFF_SHARE_ID+'#'+q;
+  return ssCardIsMobile()?{go:appUrl,alt:webUrl}:{go:webUrl,alt:appUrl};
+}
+/* v327: 逃げ道は「LINEに移れなかったとき」だけ出す。
+
+   最初の版は押した瞬間に出していたため、押すたびに5つ目のボタンが生えてきて
+   不思議な挙動に見えた（社長の指摘 2026-11-30）。
+   LINE に移れていれば画面は隠れるので、少し待ってまだ見えているときだけ出す。
+   アプリ版の ssCardWatch と同じ考え方。iOS は「"LINE"を開きますか？」を一度
+   はさむので、短く待つと空振りする。 */
+let _ssAltTimer=null;
+function ssCardAltLater(altUrl,q){
+  clearTimeout(_ssAltTimer);
+  _ssAltTimer=setTimeout(()=>{
+    if(document.visibilityState!=='visible')return;   // LINE に移れた。何も出さない
+    ssCardAlt(altUrl,q);
+  },4000);
+}
+function ssCardAlt(altUrl,q){
   const box=document.getElementById('ssCardOpen'); if(!box)return;
   box.style.display='';
   box.innerHTML=
       '<p class="list-mini" style="margin:0 2px 8px">'
-    + T('LINEで「送る相手を選ぶ」→ 出てきた「ペースト」を押してください。')+'<br>'
-    + T('開かなかったときは、💬LINE を長押しして「LINEで開く」を選んでください。')+'</p>'
-    + '<a class="btn ghost full" id="ssCardWeb" href="'+esc('https://liff.line.me/'+LIFF_SHARE_ID+'#'+q)+'">'
-    + '<b>▶ '+T('それでも開かないとき')+'</b>'
-    + '<small>'+T('別の形（https のリンク）で開きます')+'</small></a>';
+    + T('LINEが開かなかったようです。別の形で開いてみてください。')+'<br>'
+    + T('開いたら「送る相手を選ぶ」→ 出てきた「ペースト」を押してください。')+'</p>'
+    + '<a class="btn ghost full" id="ssCardWeb" href="'+esc(altUrl)+'">'
+    + '<b>▶ '+T('別の形で開く')+'</b>'
+    + '<small>'+T('長押しして「LINEで開く」を選ぶ方法もあります')+'</small></a>';
   const a=document.getElementById('ssCardWeb');
   if(a)a.addEventListener('click',()=>{ try{ ssClipWrite('myjudo-sched:v1:'+q); }catch(e){} });
 }
