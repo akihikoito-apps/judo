@@ -76,7 +76,9 @@
      v324: 4つとも同じ色（gold）にする。色を分けると、薄い方が「おまけ」に見えて
      しまい、どれを選んでもよいことが伝わらない。4つは対等な選択肢。 */
   .ss-ways{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 2px;}
-  .ss-ways>.btn{flex-direction:column;gap:3px;min-height:78px;padding:12px 8px;text-align:center;}
+  /* v327: 💬LINE は Web版だけ <a>（本物のリンク）になる。下線を消して、
+     ほかの3つのボタンと見分けがつかないようにそろえる。 */
+  .ss-ways>.btn{flex-direction:column;gap:3px;min-height:78px;padding:12px 8px;text-align:center;text-decoration:none;}
   .ss-ways>.btn>b{font-size:calc(17px*var(--fs,1));font-weight:800;line-height:1.2;}
   .ss-ways>.btn>small{font-size:calc(11.5px*var(--fs,1));font-weight:600;line-height:1.25;opacity:.85;}
   @media (max-width:330px){ .ss-ways{grid-template-columns:1fr;} }
@@ -2456,6 +2458,10 @@ function applyUpdate(){
     <div class="ss-ways">
       <!-- v319: LINEへ「ボタンだけのカード」で送る。LIFFの登録が済むまでは出さない（liffShareReady）-->
       <button class="btn gold" id="ssCardBtn" style="display:none" onclick="ssSendCard()"><b>💬 LINE</b><small>カードで届きます</small></button>
+      <!-- v327: Web版（ブラウザ）用。見た目も文言も上のボタンと同じで、本物の <a> であることだけが違う。
+           iOS は JS の遷移では LINE を開かないので、押す前にリンクを作っておいて、これに差し替える。
+           どちらか一方しか出さない（ssCardPrep が出し分ける）。アプリ版は上のボタンのまま。 -->
+      <a class="btn gold" id="ssCardLink" style="display:none"><b>💬 LINE</b><small>カードで届きます</small></a>
       <button class="btn gold" onclick="ssSendLink()"><b>🔗 リンク</b><small>アプリが無い人も見られます</small></button>
       <button class="btn gold" onclick="ssSend()"><b>📝 文字</b><small>予定を文章で送ります</small></button>
       <button class="btn gold" id="ssQrBtn" onclick="ssShowQr()"><b id="ssQrLbl">📷 QRコード</b><small>その場で読み取ります</small></button>
@@ -13809,15 +13815,21 @@ async function ssClipWrite(text){
   try{ await navigator.clipboard.writeText(text); return true; }catch(e){}
   return false;
 }
+/* v327: カードに渡す項目。share-liff.html がこの名前で読むので、並びも名前も変えないこと。
+   アプリ版と Web版の両方から呼ぶ。2か所に同じ式を書くと、片方だけ直す事故になるし、
+   テストの「わざと壊す」も効かなくなる（実際に一度やった）。 */
+function ssCardQuery(r){
+  return 'u='+encodeURIComponent(r.url)
+       +'&t='+encodeURIComponent(r.sender)
+       +'&ym='+encodeURIComponent(r.ym)
+       +'&c='+encodeURIComponent(String(r.count))
+       +(r.msg?('&g='+encodeURIComponent(r.msg)):'');
+}
 async function ssSendCard(){
   const r=await schedShareUrl(ssMonth);
   if(!r){ toast(T('この月の予定がありません')); return; }
   if(!ssPlainGuard(r,ssSendCard))return;
-  const q='u='+encodeURIComponent(r.url)
-         +'&t='+encodeURIComponent(r.sender)
-         +'&ym='+encodeURIComponent(r.ym)
-         +'&c='+encodeURIComponent(String(r.count))
-         +(r.msg?('&g='+encodeURIComponent(r.msg)):'');
+  const q=ssCardQuery(r);
   const web='https://liff.line.me/'+LIFF_SHARE_ID+'#'+q;
   /* v320: アプリ版は https ではなく line:// で渡す。
      v319 は https の LIFF URL を渡していたが、実機（iPhone）で LINE ではなく
@@ -13848,36 +13860,68 @@ async function ssSendCard(){
     ssCardWatch(web);
     return;
   }
-  /* v327: Web版（ブラウザ）。v319〜v327 は window.open(web) で別タブを開いていたが、
-     実機（iPhone）で2つの理由から開けなかった。dev-fwd.html で同じことを踏んで直した形をここへ移す。
+  /* v327: Web版（ブラウザ）。ここへ来るのは「💬LINE がまだリンクになっていない」ときだけ
+     ＝合言葉の確認が残っていた場合。上の ssPlainGuard を通ったので、作り直せばリンクになる。
+     （ふだんは画面を開いた時点で ssCardPrep が作り終えていて、1タップで開く） */
+  ssCardPrep();
+  toast(T('用意ができました。もう一度 💬LINE を押してください'));
+}
+/* v327: Web版（ブラウザ）の 💬LINE を、押す前にリンクにしておく。
 
-     (1) ここへ来るまでに schedShareUrl() を await している（合言葉で包むのに PBKDF2 を20万回）。
-         その時点で「指で押した直後」の資格が切れ、iOS は window.open もクリップボードも拒む。
-     (2) https://liff.line.me/ はユニバーサルリンク頼み。既定のブラウザが Edge などだと
-         LINE に渡らず、ブラウザの中で LIFF ページが開いて止まる。
-         LINE 公式（2026-05-07「『LINEで開く』が期待どおりに動かないとき」）も
-         「JavaScript による自動リダイレクトではなく、ユーザーのタップで開始する」としている。
+   なぜ要るのか：
+     iOS は JS（window.open / location.href）では LINE を開かない。
+     LINE 公式（2026-05-07「『LINEで開く』が期待どおりに動かないとき」）も
+     「JavaScript による自動リダイレクトではなく、ユーザーのタップで開始する」としている。
+     ところがリンクの中身は、合言葉で包むのに PBKDF2 を20万回まわすので、すぐには作れない。
+     押してから作ると「指で押した直後」の資格が切れ、ページ移動もコピーも拒まれる。
 
-     だから JS では飛ばさず、本物の <a href> を出して押してもらう。1タップ増えるが、確実に開く。
-     line://app/ は # 以降を落とすので、押した時点で同じ中身をクリップボードへ写し、
-     share-liff.html の「送る相手を選ぶ」で読み出してもらう（アプリ版と同じ逃がし方）。 */
-  const box=document.getElementById('ssCardOpen');
-  if(!box){ toast(T('LINEを開けませんでした。「リンクで送る」をお使いください。')); return; }
-  const appUrl='line://app/'+LIFF_SHARE_ID+'#'+q;   // v327: アプリ版の app と名前を分ける（テストの見分けのため）
+   だから押される前に作っておく。
+     v327 の最初の版は「1個目のボタンで作って、2個目のリンクで開く」と2段にしたが、
+     使う側から見れば どちらも「LINEでカードを送る」で同じ意味だった（社長の指摘）。
+     段を分けるのはこちらの都合なので、作るのを画面を開いた時点へ移して1タップに戻した。
+     dev-fwd.html が「貼った瞬間に作っておく」のと同じ考え方。
+
+   アプリ版はここを通らない（Capacitor が line:// を OS に渡すので、ボタンのままでよい）。 */
+let _ssPrepTimer=null, _ssPrepSeq=0;
+function ssCardPrep(){
+  const btn=document.getElementById('ssCardBtn'), link=document.getElementById('ssCardLink');
+  if(!btn||!link)return;
+  const showCard=liffShareReady();
+  if(isNativeApp()||!showCard){ link.style.display='none'; btn.style.display=showCard?'':'none'; return; }
+  /* 作り直すあいだは、これまでどおりボタンを出しておく。
+     押せば ssSendCard が走るので、どの時点で押されても行き止まりにはならない。 */
+  link.style.display='none'; link.removeAttribute('href'); link.onclick=null; btn.style.display='';
+  clearTimeout(_ssPrepTimer);
+  const my=++_ssPrepSeq;
+  _ssPrepTimer=setTimeout(async()=>{
+    let r=null; try{ r=await schedShareUrl(ssMonth); }catch(e){}
+    if(my!==_ssPrepSeq)return;          // 月・ひとこと・合言葉が変わった。古い結果は捨てる
+    if(!r)return;                       // 予定が無い月。ボタンのままにして、押したときに知らせる
+    /* 合言葉の確認が残っているあいだはリンクにしない。
+       リンクにしてしまうと、警告を見せないまま名前入りの平文を配れてしまう。 */
+    if((shareKeyText()&&!r.sealed)||(!shareKeyText()&&!DB.ssPlainAck))return;
+    const q=ssCardQuery(r);
+    link.setAttribute('href','line://app/'+LIFF_SHARE_ID+'#'+q);
+    /* 押したその場で写す。包むのは済んでいるので、ここに await は入らない。
+       preventDefault はしない（移動は <a> に任せる）。 */
+    link.onclick=()=>{ try{ ssClipWrite('myjudo-sched:v1:'+q); }catch(e){} ssCardAlt(r,q); };
+    btn.style.display='none'; link.style.display='';
+  },200);
+}
+/* 一度 LINE を開こうとしたあとだけ、逃げ道を出す。
+   最初から並べると「同じ意味のものが2つ」に見えるので、戻ってきた人にだけ見せる。 */
+function ssCardAlt(r,q){
+  const box=document.getElementById('ssCardOpen'); if(!box)return;
   box.style.display='';
   box.innerHTML=
-      '<a class="btn gold full" id="ssCardApp" href="'+esc(appUrl)+'">'
-    + '<b>📲 '+T('LINEを開いてカードを送る')+'</b>'
-    + '<small>'+T('LINEで「送る相手を選ぶ」→ 出てきた「ペースト」を押してください')+'</small></a>'
-    + '<p class="list-mini" style="margin:8px 2px 0">'
-    + T('開かないときは、上を長押しして「LINEで開く」を選んでください。')+'</p>'
-    + '<a class="btn ghost full" id="ssCardWeb" href="'+esc(web)+'" style="margin-top:8px">'
+      '<p class="list-mini" style="margin:0 2px 8px">'
+    + T('LINEで「送る相手を選ぶ」→ 出てきた「ペースト」を押してください。')+'<br>'
+    + T('開かなかったときは、💬LINE を長押しして「LINEで開く」を選んでください。')+'</p>'
+    + '<a class="btn ghost full" id="ssCardWeb" href="'+esc('https://liff.line.me/'+LIFF_SHARE_ID+'#'+q)+'">'
     + '<b>▶ '+T('それでも開かないとき')+'</b>'
     + '<small>'+T('別の形（https のリンク）で開きます')+'</small></a>';
-  /* 押したその場で写す。包むのはもう済んでいるので、ここに await は入らない。
-     preventDefault はしない（移動は <a> に任せる）。 */
-  const stash=()=>{ try{ ssClipWrite('myjudo-sched:v1:'+q); }catch(e){} };
-  ['ssCardApp','ssCardWeb'].forEach(id=>{ const a=document.getElementById(id); if(a)a.addEventListener('click',stash); });
+  const a=document.getElementById('ssCardWeb');
+  if(a)a.addEventListener('click',()=>{ try{ ssClipWrite('myjudo-sched:v1:'+q); }catch(e){} });
 }
 /* LINE に移れたかどうかを、画面が隠れたかで見る。
    移れていればここは何もしない。移れていないときだけ、別の開き方を出す。
@@ -13955,12 +13999,11 @@ function renderSchedShare(keepInput){
   document.getElementById('ssQrBox').innerHTML='';
   const qb=document.getElementById('ssQrLbl'); if(qb)qb.textContent=T('📷 QRコード');   // v221: 月を変えたらQRを畳んでボタンも戻す（v323: 説明文を残すため中の見出しだけ差し替える）
   // v319: カードで送るボタンは、LIFFの登録が済んでいるときだけ出す（済むまで押せても失敗するだけ）
-  const cb=document.getElementById('ssCardBtn');
-  const showCard=liffShareReady();
   /* v323: 並びは CSS（.ss-ways）に任せるので、出すときは指定を空に戻す。
      'block' を入れると flex-direction:column が効かず、中の b と small が
-     1行に並んでしまう。 */
-  if(cb)cb.style.display=showCard?'':'none';
+     1行に並んでしまう。
+     v327: 出し分け（ボタンかリンクか）と、Web版のリンクの用意は ssCardPrep に任せる。 */
+  ssCardPrep();
 }
 async function ssSend(){
   // v258: 0件でも送れる。「この月の予定はすべて取り消し」を伝えるため

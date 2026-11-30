@@ -101,9 +101,20 @@ function run(src, opts) {
   const schedIdx = index.indexOf('<section id="screen-sched"');
   ok(schedIdx >= 0 && navIdx > schedIdx && navIdx - schedIdx < 2000,
      'その入口は予定タブ（screen-sched）の中にある');
-  ok(index.indexOf('function liffShareReady()') >= 0 &&
-     index.split('LIFF_SHARE_ID').length - 1 <= 6,
-     'LIFF を使うのは予定表を送る道だけ');
+  /* LIFF を触る場所を数で数えていたが（6回以下）、正しい行を足しただけで落ちるうえ、
+     増やしてよい数には意味が無い。見たいのは「どこから触っているか」なので、
+     LIFF_SHARE_ID を書いている関数の名前を調べて、予定表を送る道のものだけかを見る。
+     選手用アプリにこの道が無いことが、プライバシーポリシーの前提になっている。 */
+  const LIFF_OK = ['(宣言)', 'liffShareReady', 'ssSendCard', 'ssCardPrep', 'ssCardAlt'];
+  const liffUsers = [];
+  for (let i = index.indexOf('LIFF_SHARE_ID'); i >= 0; i = index.indexOf('LIFF_SHARE_ID', i + 1)) {
+    if (index.slice(Math.max(0, i - 20), i).indexOf('const ') >= 0) { liffUsers.push('(宣言)'); continue; }
+    const fns = index.slice(0, i).match(/function\s+([A-Za-z0-9_$]+)\s*\(/g);
+    liffUsers.push(fns ? fns[fns.length - 1].replace(/function\s+/, '').replace('(', '') : '(不明)');
+  }
+  const liffBad = [...new Set(liffUsers)].filter((n) => LIFF_OK.indexOf(n) < 0);
+  ok(index.indexOf('function liffShareReady()') >= 0 && liffBad.length === 0,
+     'LIFF を使うのは予定表を送る道だけ' + (liffBad.length ? '（はみ出し: ' + liffBad.join('・') + '）' : ''));
 
   /* 前提：選手用でパスコードロックは働かない --------------------------- */
   ok(index.indexOf("return mode!=='personal';") >= 0,

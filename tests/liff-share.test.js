@@ -58,9 +58,14 @@ const GATE = 'const showCard=liffShareReady();';
    短い断片のままだと replace が Web版のほうを素通りし、わざと壊しても通ってしまう。 */
 const CLIP_CALL = "if(!await ssClipWrite('myjudo-sched:v1:'+q)){";
 const CLIP_NATIVE = 'if(p&&p.write){ await p.write({string:text}); return true; }';
-/* v327: Web版（ブラウザ）の開き方。本物の <a href> と、押したその場でのクリップボード写し。 */
-const WEB_ANCHOR = '<a class="btn gold full" id="ssCardApp" href="\'+esc(appUrl)+\'">';
-const WEB_STASH = "const stash=()=>{ try{ ssClipWrite('myjudo-sched:v1:'+q); }catch(e){} };";
+/* v327: Web版（ブラウザ）の開き方。💬 LINE そのものを本物の <a> にして、押す前に用意しておく。 */
+const LINE_LABEL = '<b>💬 LINE</b><small>カードで届きます</small>';
+const WEB_ANCHOR = '<a class="btn gold" id="ssCardLink" style="display:none">' + LINE_LABEL + '</a>';
+const WEB_BUTTON = '<button class="btn gold" id="ssCardBtn" style="display:none" onclick="ssSendCard()">' + LINE_LABEL + '</button>';
+const WEB_HREF = "link.setAttribute('href','line://app/'+LIFF_SHARE_ID+'#'+q);";
+const WEB_STASH = "link.onclick=()=>{ try{ ssClipWrite('myjudo-sched:v1:'+q); }catch(e){} ssCardAlt(r,q); };";
+const WEB_ALT = `+ '<a class="btn ghost full" id="ssCardWeb" href="'+esc('https://liff.line.me/'+LIFF_SHARE_ID+'#'+q)+'">'`;
+const WEB_PREP_CALL = '  ssCardPrep();\n}';
 
 function run(src, opts) {
   opts = opts || {};
@@ -100,14 +105,25 @@ function run(src, opts) {
     index = index.replace(CLIP_NATIVE, '');
   }
   if (opts.mutate === 'webopen') {
-    if (index.indexOf(WEB_ANCHOR) < 0) throw new Error('mutate=webopen の置き換え先が見つかりません');
-    // v327 までの形に戻す（＝await のあとの window.open で、iOS に塞がれる）
-    index = index.replace(WEB_ANCHOR, "w=window.open(web,'_blank');");
+    if (index.indexOf(WEB_HREF) < 0) throw new Error('mutate=webopen の置き換え先が見つかりません');
+    // v327 以前の形に戻す（＝await のあとの window.open で、iOS に塞がれる）
+    index = index.replace(WEB_HREF, "w=window.open(web,'_blank');");
   }
   if (opts.mutate === 'webclip') {
     if (index.indexOf(WEB_STASH) < 0) throw new Error('mutate=webclip の置き換え先が見つかりません');
-    // Web版でクリップボードに写すのをやめる（＝# が落ちると「予定が見つかりませんでした」で止まる）
+    // クリップボードに写すのをやめる（＝# が落ちると「予定が見つかりませんでした」で止まる）
     index = index.replace(WEB_STASH, '');
+  }
+  if (opts.mutate === 'webprep') {
+    if (index.indexOf(WEB_PREP_CALL) < 0) throw new Error('mutate=webprep の置き換え先が見つかりません');
+    // 画面を描いた時点で作るのをやめる（＝押してから包むことになり、指の資格が切れる）
+    index = index.replace(WEB_PREP_CALL, '}');
+  }
+  if (opts.mutate === 'webtwo') {
+    if (index.indexOf(WEB_ANCHOR) < 0) throw new Error('mutate=webtwo の置き換え先が見つかりません');
+    // リンクの文言をボタンと変える（＝同じ意味のものが2つ並んで見える。社長の指摘した形）
+    index = index.replace(WEB_ANCHOR,
+      '<a class="btn gold" id="ssCardLink" style="display:none"><b>📲 LINEを開く</b><small>カードを送ります</small></a>');
   }
   if (opts.mutate === 'scheme') {
     if (index.indexOf(SCHEME_PASS) < 0) throw new Error('mutate=scheme の置き換え先が見つかりません');
@@ -169,13 +185,26 @@ function run(src, opts) {
   ok(index.indexOf("w=window.open(web,'_blank');") < 0,
      'Web版は window.open で飛ばさない（iOS で塞がれる）');
   ok(index.indexOf(WEB_ANCHOR) >= 0,
-     'Web版は本物の <a href> で LINE を開く');
-  ok(index.indexOf("href=\"'+esc(web)+'\"") >= 0,
-     'Web版は https の LIFF リンクも逃げ道として出す');
+     'Web版の 💬 LINE は本物の <a>（JS の遷移では iOS が LINE を開かない）');
+  ok(index.indexOf(WEB_HREF) >= 0,
+     'その <a> には line://app/ を入れる（ユニバーサルリンク頼みにしない）');
   ok(index.indexOf(WEB_STASH) >= 0,
-     'Web版も、押したその場で予定をクリップボードへ写す（# が落ちても拾える）');
-  ok(index.indexOf('function ssCardClear()') >= 0
-     && index.indexOf('  ssCardClear();\n  const [y,m]=ssMonth.split') >= 0,
+     '押したその場で予定をクリップボードへ写す（# が落ちても share-liff が拾える）');
+  ok(index.indexOf(WEB_ALT) >= 0,
+     '逃げ道として https の LIFF リンクも出す');
+  /* 1タップで済ませるための2点。押してから包むと PBKDF2 20万回のあいだに
+     「指で押した直後」の資格が切れ、ページ移動もコピーも拒まれる。 */
+  ok(index.indexOf('function ssCardPrep()') >= 0 && index.indexOf(WEB_PREP_CALL) >= 0,
+     '押される前に、画面を描いた時点でリンクを作っておく');
+  /* v327 の最初の版は「作るボタン」と「開くリンク」を2段に分けてしまい、
+     使う側から見ると同じ意味のものが2つ並んで見えた（社長の指摘 2026-11-30）。
+     アプリ版のボタンと Web版のリンクは、文言も見た目も同じ1つに見えること。 */
+  ok(index.indexOf(WEB_ANCHOR) >= 0 && index.indexOf(WEB_BUTTON) >= 0,
+     'アプリ版のボタンと Web版のリンクは、文言も見た目も同じ（段を分けて見せない）');
+  ok(index.indexOf('function ssCardQuery(r)') >= 0
+     && (index.match(/'u='\+encodeURIComponent\(r\.url\)/g) || []).length === 1,
+     'カードに渡す項目は1か所にまとめる（2か所に書くと片方だけ直す事故になる）');
+  ok(index.indexOf('function ssCardClear()') >= 0,
      '月・ひとこと・合言葉が変わったら、作ってあるリンクを捨てる（古い予定を配らない）');
 
   /* (8) 予定の中身を URL に載せずに渡す ------------------------------------
@@ -283,7 +312,7 @@ function run(src, opts) {
   return fail === 0;
 }
 
-module.exports = { run, mutations: ['guard', 'alttext', 'query', 'origin', 'gate', 'scheme', 'clip', 'clipnative', 'webopen', 'webclip'] };
+module.exports = { run, mutations: ['guard', 'alttext', 'query', 'origin', 'gate', 'scheme', 'clip', 'clipnative', 'webopen', 'webclip', 'webprep', 'webtwo'] };
 
 if (require.main === module) {
   const m = (process.argv.find((a) => a.startsWith('--mutate=')) || '').split('=')[1];
